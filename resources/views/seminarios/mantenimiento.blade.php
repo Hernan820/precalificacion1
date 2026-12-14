@@ -90,6 +90,7 @@
                                     'telefono' => $seminario->telefono,
                                     'formulario_id' => $seminario->formulario_id,
                                     'activo' => $estaActivo,
+                                    'estado_inscripciones' => (bool) ($seminario->estado_inscripciones ?? true),
                                 ];
                             @endphp
                             <tr class="seminarios-data-row">

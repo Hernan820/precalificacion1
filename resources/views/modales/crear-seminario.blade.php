@@ -261,6 +261,12 @@
                             {{ old('activo', '1') == '1' ? 'checked' : '' }}>
                         <label class="custom-control-label" for="seminario-activo">Seminario activo</label>
                     </div>
+                    <div class="custom-control custom-checkbox mt-2">
+                        <input type="hidden" name="estado_inscripciones" value="1">
+                        <input type="checkbox" class="custom-control-input" id="seminario-inscripciones-abiertas" name="estado_inscripciones" value="0"
+                            {{ old('estado_inscripciones', '1') == '0' ? 'checked' : '' }}>
+                        <label class="custom-control-label" for="seminario-inscripciones-abiertas">Cerrar Inscripciones </label>
+                    </div>
                 </div>
 
                 <div class="modal-footer py-2">

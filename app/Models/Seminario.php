@@ -27,6 +27,7 @@ class Seminario extends Model
         'mapa_url',
         'modalidad',
         'cupos',
+        'estado_inscripciones',
         'tipo_registro',
         'telefono',
         'imagen',
@@ -40,5 +41,6 @@ class Seminario extends Model
         'fecha' => 'date',
         'registro_hasta' => 'datetime',
         'activo' => 'boolean',
+        'estado_inscripciones' => 'boolean',
     ];
 }

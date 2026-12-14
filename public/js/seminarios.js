@@ -12,13 +12,17 @@ document.addEventListener('DOMContentLoaded', function () {
     function setFieldValue(name, value) {
         var field = name === 'activo'
             ? form.querySelector('#seminario-activo')
+            : name === 'estado_inscripciones'
+            ? form.querySelector('#seminario-inscripciones-abiertas')
             : form.elements[name];
         if (!field) {
             return;
         }
 
         if (field.type === 'checkbox') {
-            field.checked = Boolean(value);
+            field.checked = name === 'estado_inscripciones'
+                ? !Boolean(Number(value))
+                : Boolean(value);
         } else {
             field.value = value == null ? '' : value;
         }
@@ -44,6 +48,7 @@ document.addEventListener('DOMContentLoaded', function () {
         });
         setFieldValue('seminario_id', '');
         setFieldValue('activo', true);
+        setFieldValue('estado_inscripciones', true);
 
         var methodInput = form.querySelector('input[name="_method"]');
         if (methodInput) {

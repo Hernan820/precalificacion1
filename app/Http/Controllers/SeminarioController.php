@@ -234,6 +234,7 @@ class SeminarioController extends Controller
             'mapa_url' => ['nullable', 'url', 'max:500'],
             'modalidad' => ['required', 'in:presencial,virtual,hibrida'],
             'cupos' => ['required', 'integer', 'min:1'],
+            'estado_inscripciones' => ['nullable', 'boolean'],
             // 'tipo_registro' => ['required', 'in:ambos,cliente,codeudor'],
             'telefono' => ['required', 'string', 'regex:/^\+1 \(\d{3}\) \d{3}-\d{4}$/'],
             'imagen' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
@@ -252,6 +253,7 @@ class SeminarioController extends Controller
         }
 
         $datos['activo'] = $request->boolean('activo');
+        $datos['estado_inscripciones'] = $request->boolean('estado_inscripciones');
 
         if ($request->hasFile('imagen')) {
             $datos['imagen'] = $request->file('imagen')->store('seminarios', 'public');
@@ -321,6 +323,7 @@ class SeminarioController extends Controller
             'mapa_url' => ['nullable', 'url', 'max:500'],
             'modalidad' => ['required', 'in:presencial,virtual,hibrida'],
             'cupos' => ['required', 'integer', 'min:1'],
+            'estado_inscripciones' => ['nullable', 'boolean'],
             'telefono' => ['required', 'string', 'regex:/^\+1 \(\d{3}\) \d{3}-\d{4}$/'],
             'imagen' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
             'estatus' => ['required', 'in:borrador,publicado,finalizado,cancelado'],
@@ -335,6 +338,7 @@ class SeminarioController extends Controller
             $datos['registro_hasta']
         );
         $datos['activo'] = $request->boolean('activo');
+        $datos['estado_inscripciones'] = $request->boolean('estado_inscripciones');
 
         if ($request->hasFile('imagen')) {
             $datos['imagen'] = $request->file('imagen')->store('seminarios', 'public');
