@@ -53,6 +53,7 @@
                                 $estadoSeminario = strtolower($seminario->estatus ?? 'borrador');
                                 $fechaSeminario = \Carbon\Carbon::parse($seminario->fecha)->locale('es');
                                 $estaActivo = (bool) ($seminario->activo ?? true);
+                                $inscripcionesAbiertas = (bool) ($seminario->estado_inscripciones ?? true);
                                 $estadoLabel = !$estaActivo
                                     ? 'Inactivo'
                                     : ($estadoSeminario === 'publicado' ? 'Activo' : ucfirst($estadoSeminario));
@@ -178,6 +179,12 @@
                                                             data-full="seminario-descripcion-full-{{ $seminario->id }}"
                                                             aria-expanded="false">Leer más...</button>
                                                     @endif
+                                                </div>
+                                            </div>
+                                            <div class="col-md-4 mb-2">
+                                                <div class="seminarios-detail__item">
+                                                    <span class="seminarios-detail__label">Inscripciones</span>
+                                                    {{ $inscripcionesAbiertas ? 'Inscripciones abiertas' : 'Inscripciones cerradas' }}
                                                 </div>
                                             </div>
                                         </div>
