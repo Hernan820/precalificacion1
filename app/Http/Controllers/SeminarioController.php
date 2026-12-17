@@ -3,8 +3,10 @@
 namespace App\Http\Controllers;
 
 use App\Models\Seminario;
+use App\Models\SeminarioRegistroManual;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Maatwebsite\Excel\Facades\Excel;
@@ -157,6 +159,203 @@ class SeminarioController extends Controller
         $query->groupBy('wp_wpforms_db.form_id');
 
         return response()->json($query->get());
+    }
+
+    public function registrarManual(Request $request, Seminario $seminario)
+    {
+        abort_unless(
+            $seminario->activo
+                && in_array($seminario->estatus, ['publicado', 'finalizado'], true),
+            404
+        );
+
+        $datos = $request->validate([
+            'nombre' => ['required', 'string', 'max:255'],
+            'telefono' => ['nullable', 'string', 'max:30'],
+            'email' => ['nullable', 'email', 'max:255'],
+            'notas' => ['nullable', 'string', 'max:2000'],
+            'confirmar_duplicado' => ['nullable', 'boolean'],
+        ]);
+
+        if (blank($datos['telefono'] ?? null) && blank($datos['email'] ?? null)) {
+            return response()->json([
+                'message' => 'Indica al menos un teléfono o correo electrónico.',
+                'errors' => [
+                    'telefono' => ['Indica al menos un teléfono o correo electrónico.'],
+                    'email' => ['Indica al menos un teléfono o correo electrónico.'],
+                ],
+            ], 422);
+        }
+
+        $coincidencias = $this->buscarDuplicadosSeminario(
+            $seminario,
+            $datos['telefono'] ?? null,
+            $datos['email'] ?? null
+        );
+
+        if ($coincidencias->isNotEmpty() && !$request->boolean('confirmar_duplicado')) {
+            return response()->json([
+                'message' => 'Se encontraron posibles registros duplicados.',
+                'duplicado' => true,
+                'coincidencias' => $coincidencias,
+            ], 409);
+        }
+
+        $registro = SeminarioRegistroManual::create([
+            'seminario_id' => $seminario->id,
+            'user_id' => Auth::id(),
+            'nombre' => $datos['nombre'],
+            'telefono' => filled($datos['telefono'] ?? null) ? trim($datos['telefono']) : null,
+            'email' => filled($datos['email'] ?? null) ? strtolower(trim($datos['email'])) : null,
+            'notas' => $datos['notas'] ?? null,
+        ]);
+
+        return response()->json([
+            'message' => 'El cliente se registró correctamente.',
+            'registro' => $registro->load('captador:id,name'),
+        ], 201);
+    }
+
+    private function buscarDuplicadosSeminario(Seminario $seminario, $telefono, $email)
+    {
+        $coincidencias = collect();
+        $telefonoNormalizado = $this->normalizarTelefono($telefono);
+        $emailNormalizado = filled($email) ? strtolower(trim($email)) : null;
+
+        SeminarioRegistroManual::query()
+            ->where('seminario_id', $seminario->id)
+            ->get(['id', 'nombre', 'telefono', 'email'])
+            ->each(function ($registro) use (
+                &$coincidencias,
+                $telefonoNormalizado,
+                $emailNormalizado
+            ) {
+                $porTelefono = $telefonoNormalizado
+                    && $this->telefonosParecidos($telefonoNormalizado, $this->normalizarTelefono($registro->telefono));
+                $porEmail = $emailNormalizado
+                    && filled($registro->email)
+                    && $emailNormalizado === strtolower(trim($registro->email));
+
+                if ($porTelefono || $porEmail) {
+                    $coincidencias->push([
+                        'origen' => 'manual',
+                        'id' => $registro->id,
+                        'nombre' => $registro->nombre,
+                        'coincide_por' => $porTelefono && $porEmail ? 'telefono y correo' : ($porTelefono ? 'telefono' : 'correo'),
+                    ]);
+                }
+            });
+
+        $entradasWeb = DB::table('wp_wpforms_db')
+            ->where(function ($query) use ($seminario) {
+                $query->where('form_value', 'like', '%' . $seminario->fecha->format('Y-m-d') . '%');
+
+                if ($seminario->formulario_id) {
+                    $query->orWhere(function ($slugQuery) use ($seminario) {
+                        $slugQuery->where('form_post_id', $seminario->formulario_id)
+                            ->where('form_value', 'like', '%' . $seminario->slug . '%');
+                    });
+                }
+            })
+            ->get(['form_id', 'form_value']);
+
+        foreach ($entradasWeb as $entrada) {
+            $valores = $this->deserializarFormulario($entrada->form_value);
+            if (!is_array($valores)) {
+                continue;
+            }
+
+            $telefonoWeb = $this->obtenerValorFormulario($valores, [
+                'telefono', 'phone',
+            ]);
+            $emailWeb = $this->obtenerValorFormulario($valores, [
+                'email', 'correo', 'correo electronico', 'e mail',
+            ]);
+
+            $porTelefono = $telefonoNormalizado
+                && $this->telefonosParecidos($telefonoNormalizado, $this->normalizarTelefono($telefonoWeb));
+            $porEmail = $emailNormalizado
+                && filled($emailWeb)
+                && $emailNormalizado === strtolower(trim($emailWeb));
+
+            if ($porTelefono || $porEmail) {
+                $coincidencias->push([
+                    'origen' => 'web',
+                    'id' => $entrada->form_id,
+                    'nombre' => $this->obtenerValorFormulario($valores, ['nombre', 'name']) ?: null,
+                    'coincide_por' => $porTelefono && $porEmail ? 'telefono y correo' : ($porTelefono ? 'telefono' : 'correo'),
+                ]);
+            }
+        }
+
+        return $coincidencias->unique(function ($coincidencia) {
+            return $coincidencia['origen'] . ':' . $coincidencia['id'];
+        })->values();
+    }
+
+    private function normalizarTelefono($telefono)
+    {
+        if (!filled($telefono)) {
+            return null;
+        }
+
+        $digitos = preg_replace('/\D+/', '', (string) $telefono);
+        return $digitos ?: null;
+    }
+
+    private function telefonosParecidos($telefonoA, $telefonoB)
+    {
+        if (!$telefonoA || !$telefonoB) {
+            return false;
+        }
+
+        if ($telefonoA === $telefonoB) {
+            return true;
+        }
+
+        if (strlen($telefonoA) >= 10 && strlen($telefonoB) >= 10) {
+            return substr($telefonoA, -10) === substr($telefonoB, -10);
+        }
+
+        return false;
+    }
+
+    private function deserializarFormulario($valor)
+    {
+        $datos = @unserialize($valor, ['allowed_classes' => false]);
+        if (!is_array($datos)) {
+            $datos = @unserialize(stripslashes($valor), ['allowed_classes' => false]);
+        }
+
+        return is_array($datos) ? $datos : null;
+    }
+
+    private function obtenerValorFormulario(array $valores, array $nombres)
+    {
+        foreach ($valores as $clave => $valor) {
+            if (!is_string($clave)) {
+                continue;
+            }
+
+            $claveNormalizada = $this->normalizarCampoFormulario($clave);
+            foreach ($nombres as $nombre) {
+                if ($claveNormalizada === $this->normalizarCampoFormulario($nombre)) {
+                    return is_scalar($valor) ? trim((string) $valor) : null;
+                }
+            }
+        }
+
+        return null;
+    }
+
+    private function normalizarCampoFormulario($campo)
+    {
+        $campo = mb_strtolower((string) $campo, 'UTF-8');
+        $campo = strtr($campo, [
+            'á' => 'a', 'é' => 'e', 'í' => 'i', 'ó' => 'o', 'ú' => 'u', 'ü' => 'u',
+        ]);
+
+        return preg_replace('/[^a-z0-9]+/', '', $campo);
     }
 
     public function exportarRegistros($seminarioId)

@@ -61,6 +61,9 @@ Route::middleware(['auth'])->group(function () {
     Route::post('/seminarios/{seminarioId}/registros', [App\Http\Controllers\SeminarioController::class, 'registros'])
         ->name('seminarios.registros');
 
+    Route::post('/seminarios/{seminario}/registros-manuales', [App\Http\Controllers\SeminarioController::class, 'registrarManual'])
+        ->name('seminarios.registros-manuales.store');
+
     Route::post('/seminarios/{seminarioId}/registros-eliminados', [App\Http\Controllers\SeminarioController::class, 'registrosEliminados'])
         ->name('seminarios.registros-eliminados');
 
