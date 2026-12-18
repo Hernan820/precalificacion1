@@ -49,4 +49,9 @@ class Seminario extends Model
     {
         return $this->hasMany(SeminarioRegistroManual::class);
     }
+
+    public function registrosEditables(): HasMany
+    {
+        return $this->hasMany(SeminarioRegistroEditable::class);
+    }
 }
