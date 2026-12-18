@@ -114,7 +114,26 @@ class SeminarioController extends Controller
         $sql .= "
             GROUP BY wp_wpforms_db.form_id";
 
-        return response()->json(DB::select($sql, $bindings));
+        $registros = DB::select($sql, $bindings);
+        $copias = SeminarioRegistroEditable::query()
+            ->where('seminario_id', $seminario->id)
+            ->where('origen_tipo', 'wpforms')
+            ->where('activo', true)
+            ->get()
+            ->keyBy('origen_id');
+
+        foreach ($registros as $registro) {
+            $copia = $copias->get((int) $registro->form_id);
+            $registro->editable = $copia ? true : false;
+            $registro->registro_editable = $copia ? [
+                'nombre' => $copia->nombre,
+                'telefono' => $copia->telefono,
+                'email' => $copia->email,
+                'notas' => $copia->notas,
+            ] : null;
+        }
+
+        return response()->json($registros);
     }
 
     public function registrosEliminados($seminarioId)

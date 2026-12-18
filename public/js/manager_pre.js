@@ -1602,8 +1602,8 @@ function opcioneseminarios(option, id, row,tbl) {
                             .find('td:eq(5)')
                             .html(`<img class="center-icon" src="${principalUrl}iconos/confirmado.png">`)
                             .css("background-color", "#00FE1F");
-                        }else {
-                            $(row).find('td:eq(6)').text('Confirmado');
+                        }else if (tbl == 'tblseminario' || tbl == 'tblsemifinalizado') {
+                            recargarTablaSeminariosDespuesDeEstado(tbl);
                         }
                         Swal.fire({
                             position: "top-end",
@@ -1639,8 +1639,8 @@ function opcioneseminarios(option, id, row,tbl) {
                             .find('td:eq(5)')
                             .html(`<img class="center-icon" src="${principalUrl}iconos/telefono.png">`)
                             .css("background-color", "#F88503");
-                        }else{
-                            $(row).find('td:eq(6)').text('No answer');
+                        }else if (tbl == 'tblseminario' || tbl == 'tblsemifinalizado') {
+                            recargarTablaSeminariosDespuesDeEstado(tbl);
                         }
                         Swal.fire({
                             position: "top-end",
@@ -1676,8 +1676,8 @@ function opcioneseminarios(option, id, row,tbl) {
                             .find('td:eq(5)')
                             .html(`<img class="center-icon" src="${principalUrl}iconos/botonx.png">`)
                             .css("background-color", "#FE2300");
-                        }else{
-                            $(row).find('td:eq(6)').text('Cancelado');
+                        }else if (tbl == 'tblseminario' || tbl == 'tblsemifinalizado') {
+                            recargarTablaSeminariosDespuesDeEstado(tbl);
                         }
                         Swal.fire({
                             position: "top-end",
@@ -1698,6 +1698,14 @@ function opcioneseminarios(option, id, row,tbl) {
     }
 
     $(option).prop("selectedIndex", 0);
+}
+
+function recargarTablaSeminariosDespuesDeEstado(tabla) {
+    if (tabla === "tblseminario" && $("#seminario_disponible").val()) {
+        $("#seminario_disponible").trigger("change");
+    } else if (tabla === "tblsemifinalizado" && $("#seminario_finalizado").val()) {
+        $("#seminario_finalizado").trigger("change");
+    }
 }
 
 function abrirModalEditarRegistroSeminario(formId, tabla) {
@@ -1902,12 +1910,67 @@ function mostrarRegistrosSeminario(datosformulario, finalizado) {
 
             var total_seguimientoform =item.total_seguimiento;
             var fecha_formateada = moment(item.form_date, "YYYY-MM-DD HH:mm:ss").format("ddd DD MMM YYYY hh:mm A");
-            frmnuevos.push(item.form_value+";fecha:"+fecha_formateada+";id_forms:"+item.form_id+";total:"+total_seguimientoform+";estado_reg:"+item.estado+";vacio");
+            if (item.editable && item.registro_editable) {
+                frmnuevos.push("EDITABLE:" + JSON.stringify(item.registro_editable) +
+                    "\nfecha:" + fecha_formateada +
+                    ";id_forms:" + item.form_id +
+                    ";total:" + total_seguimientoform +
+                    ";estado_reg:" + (item.estado == null ? "null" : item.estado) + ";vacio");
+            } else {
+                frmnuevos.push(item.form_value+";fecha:"+fecha_formateada+";id_forms:"+item.form_id+";total:"+total_seguimientoform+";estado_reg:"+item.estado+";vacio");
+            }
         }
         return;
     });
 
     var datos_limpios = frmnuevos.map(function(form) {
+        if (form.indexOf("EDITABLE:") === 0) {
+            var partesEditable = form.split("\n");
+            var editable = JSON.parse(partesEditable[0].substring("EDITABLE:".length));
+            var elementosEditable = partesEditable.slice(1).join("\n").split(";");
+            var cleanEditable = {};
+
+            cleanEditable.Nombre = editable.nombre || "";
+            cleanEditable["Teléfono"] = editable.telefono || "";
+            cleanEditable.Comentario = editable.notas || "";
+
+            let selectorEditable = finalizado ? "#seminario_finalizado" : "#seminario_disponible";
+            cleanEditable.estado = $(selectorEditable + " option:selected").text();
+
+            elementosEditable.forEach(function(elemento) {
+                var claveValor = elemento.split(":");
+                if (claveValor[0] === "fecha") {
+                    cleanEditable.fecha = claveValor[1];
+                } else if (claveValor[0] === "id_forms") {
+                    cleanEditable.id_forms = claveValor[1];
+                } else if (claveValor[0] === "total") {
+                    cleanEditable.total = claveValor[1] || 0;
+                } else if (claveValor[0] === "estado_reg") {
+                    var valorEstadoEditable = claveValor[1];
+
+                    if (valorEstadoEditable == "null") {
+                        cleanEditable.estado_reg = "Pendiente";
+                        cleanEditable.estado_id = "0";
+                        sin_estado++;
+                    } else if (valorEstadoEditable == "4") {
+                        cleanEditable.estado_reg = "Confirmado";
+                        cleanEditable.estado_id = "4";
+                        confirmado++;
+                    } else if (valorEstadoEditable == "5") {
+                        cleanEditable.estado_reg = "No answer";
+                        cleanEditable.estado_id = "5";
+                        no_answer++;
+                    } else if (valorEstadoEditable == "6") {
+                        cleanEditable.estado_reg = "Cancelado";
+                        cleanEditable.estado_id = "6";
+                        cancelado++;
+                    }
+                }
+            });
+
+            return cleanEditable;
+        }
+
         form = form.slice(6, -1);
     
         var elements = form.split(";");
