@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Seminario;
+use App\Models\SeminarioRegistroEditable;
 use App\Models\SeminarioRegistroManual;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
@@ -159,6 +160,67 @@ class SeminarioController extends Controller
         $query->groupBy('wp_wpforms_db.form_id');
 
         return response()->json($query->get());
+    }
+
+    public function registroParaEdicion(Seminario $seminario, $formId)
+    {
+        $this->asegurarSeminarioConsultable($seminario);
+
+        $registroEditable = SeminarioRegistroEditable::query()
+            ->where('seminario_id', $seminario->id)
+            ->where('origen_tipo', 'wpforms')
+            ->where('origen_id', $formId)
+            ->where('activo', true)
+            ->first();
+
+        if ($registroEditable) {
+            return response()->json([
+                'origen' => 'editable',
+                'form_id' => (int) $formId,
+                'datos' => [
+                    'nombre' => $registroEditable->nombre,
+                    'telefono' => $registroEditable->telefono,
+                    'email' => $registroEditable->email,
+                    'notas' => $registroEditable->notas,
+                ],
+            ]);
+        }
+
+        $registroWpforms = DB::table('wp_wpforms_db')
+            ->where('form_id', $formId)
+            ->first(['form_id', 'form_post_id', 'form_value', 'form_date']);
+
+        abort_unless($registroWpforms, 404);
+
+        $valorFormulario = (string) $registroWpforms->form_value;
+        $pertenecePorFecha = Str::contains($valorFormulario, $seminario->fecha->format('Y-m-d'));
+        $pertenecePorFormularioYSlug = $seminario->formulario_id
+            && (int) $registroWpforms->form_post_id === (int) $seminario->formulario_id
+            && Str::contains($valorFormulario, $seminario->slug);
+
+        abort_unless($pertenecePorFecha || $pertenecePorFormularioYSlug, 404);
+
+        $valores = $this->deserializarFormulario($valorFormulario);
+        abort_unless(is_array($valores), 422, 'El registro de WPForms no contiene datos serializados válidos.');
+
+        return response()->json([
+            'origen' => 'wpforms',
+            'form_id' => (int) $registroWpforms->form_id,
+            'datos' => [
+                'nombre' => $this->obtenerValorFormulario($valores, [
+                    'nombre', 'name', 'nombres', 'nombre completo',
+                ]),
+                'telefono' => $this->obtenerValorFormulario($valores, [
+                    'telefono', 'teléfono', 'phone', 'numero de telefono', 'número de teléfono',
+                ]),
+                'email' => $this->obtenerValorFormulario($valores, [
+                    'email', 'correo', 'correo electronico', 'correo electrónico', 'e mail',
+                ]),
+                'notas' => $this->obtenerValorFormulario($valores, [
+                    'notas', 'notes', 'comentario', 'comentario o mensaje', 'mensaje', 'message',
+                ]),
+            ],
+        ]);
     }
 
     public function registrarManual(Request $request, Seminario $seminario)

@@ -100,9 +100,42 @@ $(document).ready(function () {
 
     obtener_datos_form_contigo_mortgage(ID_formularios_contigo_mortgage);
 
-
+    inicializarMascaraTelefonoEditar();
 
 });
+
+function formatearTelefonoEditar(valor) {
+    var digitos = String(valor || "").replace(/\D/g, "");
+
+    if (digitos.length === 11 && digitos.charAt(0) === "1") {
+        digitos = digitos.slice(1);
+    }
+
+    digitos = digitos.slice(0, 10);
+
+    if (!digitos) {
+        return "";
+    }
+    if (digitos.length <= 3) {
+        return "(" + digitos + (digitos.length === 3 ? ")" : "");
+    }
+    if (digitos.length <= 6) {
+        return "(" + digitos.slice(0, 3) + ") " + digitos.slice(3);
+    }
+
+    return "(" + digitos.slice(0, 3) + ") " +
+        digitos.slice(3, 6) + "-" + digitos.slice(6);
+}
+
+function inicializarMascaraTelefonoEditar() {
+    var $telefono = $("#editar_telefono");
+
+    $telefono.on("input", function() {
+        $(this).val(formatearTelefonoEditar($(this).val()));
+    });
+
+    $telefono.val(formatearTelefonoEditar($telefono.val()));
+}
 
 
 function mostrarAnimacion(mensaje_noti) {
@@ -599,7 +632,7 @@ function tblformulario_seminarios(datosFiltrados_seminarios){
                 if(rol_usuario === "administrador"){
                 return (
                     `<select id="usuario_opcion" onchange="opcioneseminarios(this,` + data +`
-                    , this.closest('tr'),'tblseminario')" class="form-control form-select-sm opciones pl-0 pr-0"  placeholder="" style="width: 75% !important;display: initial !important;height: calc(2.05rem + 2px) !important;"><option selected="selected" disabled selected>Acciones</option><option value="1">Seguimiento</option><option value="2">Eliminar</option><option value="4">Confirmado</option><option value="5">No answer</option><option value="6">cancelado</option><option value="3">Bitacora</option>  </select>`
+                    , this.closest('tr'),'tblseminario')" class="form-control form-select-sm opciones pl-0 pr-0"  placeholder="" style="width: 75% !important;display: initial !important;height: calc(2.05rem + 2px) !important;"><option selected="selected" disabled selected>Acciones</option><option value="7">Editar</option><option value="1">Seguimiento</option><option value="2">Eliminar</option><option value="4">Confirmado</option><option value="5">No answer</option><option value="6">cancelado</option><option value="3">Bitacora</option>  </select>`
                 );
                 }else if(rol_usuario === "usuario"){
                     return (
@@ -716,7 +749,7 @@ function tblformulario_seminarios_fin(semina_finalizado){
                 if(rol_usuario === "administrador"){
                 return (
                     `<select id="usuario_opcion" onchange="opcioneseminarios(this,` + data +`
-                    , this.closest('tr'),'tblsemifinalizado')" class="form-control form-select-sm opciones pl-0 pr-0"  placeholder="" style="width: 75% !important;display: initial !important;height: calc(2.05rem + 2px) !important;"><option selected="selected" disabled selected>Acciones</option><option value="1">Seguimiento</option><option value="2">Eliminar</option><option value="4">Confirmado</option><option value="5">No answer</option><option value="6">cancelado</option><option value="3">Bitacora</option>  </select>`
+                    , this.closest('tr'),'tblsemifinalizado')" class="form-control form-select-sm opciones pl-0 pr-0"  placeholder="" style="width: 75% !important;display: initial !important;height: calc(2.05rem + 2px) !important;"><option selected="selected" disabled selected>Acciones</option><option value="7">Editar</option><option value="1">Seguimiento</option><option value="2">Eliminar</option><option value="4">Confirmado</option><option value="5">No answer</option><option value="6">cancelado</option><option value="3">Bitacora</option>  </select>`
                 );
                 }else if(rol_usuario === "usuario"){
                     return (
@@ -1422,7 +1455,9 @@ function opcionesformcontigo(option, id, row) {
 function opcioneseminarios(option, id, row,tbl) {
     var opt = $(option).val();
 
-    if (opt == 1) {
+    if (opt == 7) {
+        abrirModalEditarRegistroSeminario(id, tbl);
+    } else if (opt == 1) {
         lista_seguimientos(id);
         $("#registropre_id").val(id);
         $("#modal_seguimiento").modal("show");
@@ -1603,6 +1638,71 @@ function opcioneseminarios(option, id, row,tbl) {
     }
 
     $(option).prop("selectedIndex", 0);
+}
+
+function abrirModalEditarRegistroSeminario(formId, tabla) {
+    var seminarioSelector = tabla === "tblsemifinalizado"
+        ? "#seminario_finalizado"
+        : "#seminario_disponible";
+    var seminarioId = $(seminarioSelector).val();
+
+    if (!seminarioId) {
+        Swal.fire({
+            icon: "warning",
+            text: "Selecciona un seminario antes de editar el registro.",
+        });
+        return;
+    }
+
+    $("#editar_seminario_id").val(seminarioId);
+    $("#editar_form_id").val(formId);
+
+    axios.get(principalUrl + "seminarios/" + seminarioId + "/registros/" + formId + "/para-edicion")
+        .then(function(respuesta) {
+            var datos = respuesta.data.datos || {};
+
+            $("#editar_nombre").val(datos.nombre || "");
+            $("#editar_telefono").val(formatearTelefonoEditar(datos.telefono || ""));
+            $("#editar_email").val(datos.email || "");
+            $("#editar_notas").val(datos.notas || "");
+            if (typeof $.fn.modal !== "function") {
+                console.error("Bootstrap modal no está disponible.");
+                Swal.fire({
+                    icon: "error",
+                    text: "No se pudo abrir el modal porque Bootstrap no está cargado.",
+                });
+                return;
+            }
+
+            var $modalEditar = $("#modal_editar_registro_seminario");
+
+            if ($modalEditar.parent().get(0) !== document.body) {
+                $modalEditar.appendTo("body");
+            }
+
+            $modalEditar.modal("show");
+
+            window.setTimeout(function() {
+                $modalEditar
+                    .addClass("show")
+                    .attr("aria-modal", "true")
+                    .removeAttr("aria-hidden")
+                    .css({
+                        display: "block",
+                        opacity: "1"
+                    });
+            }, 0);
+        })
+        .catch(function(error) {
+            console.error("No se pudo cargar el registro para edición.", error);
+            var mensaje = error.response && error.response.data && error.response.data.message
+                ? error.response.data.message
+                : "No se pudo cargar el registro para edición.";
+            Swal.fire({
+                icon: "error",
+                text: mensaje,
+            });
+        });
 }
 
 $('#btnseguimiento').on('click', function() {
