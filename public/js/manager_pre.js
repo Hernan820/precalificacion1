@@ -1603,7 +1603,7 @@ function opcioneseminarios(option, id, row,tbl) {
                             .html(`<img class="center-icon" src="${principalUrl}iconos/confirmado.png">`)
                             .css("background-color", "#00FE1F");
                         }else if (tbl == 'tblseminario' || tbl == 'tblsemifinalizado') {
-                            recargarTablaSeminariosDespuesDeEstado(tbl);
+                            actualizarEstadoSeminarioSinRecargar(row, tbl, num, "Confirmado");
                         }
                         Swal.fire({
                             position: "top-end",
@@ -1640,7 +1640,7 @@ function opcioneseminarios(option, id, row,tbl) {
                             .html(`<img class="center-icon" src="${principalUrl}iconos/telefono.png">`)
                             .css("background-color", "#F88503");
                         }else if (tbl == 'tblseminario' || tbl == 'tblsemifinalizado') {
-                            recargarTablaSeminariosDespuesDeEstado(tbl);
+                            actualizarEstadoSeminarioSinRecargar(row, tbl, num, "No answer");
                         }
                         Swal.fire({
                             position: "top-end",
@@ -1677,7 +1677,7 @@ function opcioneseminarios(option, id, row,tbl) {
                             .html(`<img class="center-icon" src="${principalUrl}iconos/botonx.png">`)
                             .css("background-color", "#FE2300");
                         }else if (tbl == 'tblseminario' || tbl == 'tblsemifinalizado') {
-                            recargarTablaSeminariosDespuesDeEstado(tbl);
+                            actualizarEstadoSeminarioSinRecargar(row, tbl, num, "Cancelado");
                         }
                         Swal.fire({
                             position: "top-end",
@@ -1700,12 +1700,58 @@ function opcioneseminarios(option, id, row,tbl) {
     $(option).prop("selectedIndex", 0);
 }
 
-function recargarTablaSeminariosDespuesDeEstado(tabla) {
-    if (tabla === "tblseminario" && $("#seminario_disponible").val()) {
-        $("#seminario_disponible").trigger("change");
-    } else if (tabla === "tblsemifinalizado" && $("#seminario_finalizado").val()) {
-        $("#seminario_finalizado").trigger("change");
+function actualizarEstadoSeminarioSinRecargar(row, tabla, estadoId, estadoTexto) {
+    var $fila = $(row);
+    var selectorTabla = tabla === "tblsemifinalizado"
+        ? "#tbl_seminarios_finalizados"
+        : "#registro_clientes_seminarios";
+    var $tabla = $(selectorTabla);
+
+    if (!$tabla.length || !$.fn.DataTable.isDataTable($tabla)) {
+        return;
     }
+
+    var api = $tabla.DataTable();
+    var fila = api.row($fila);
+
+    if (!fila.any()) {
+        return;
+    }
+
+    var datos = fila.data();
+
+    if (tabla === "tblseminario") {
+        datos.estado_id = String(estadoId);
+    } else if (tabla === "tblsemifinalizado") {
+        datos.estado_reg = estadoTexto;
+    }
+
+    fila.data(datos).invalidate();
+    api.draw(false);
+
+    var indiceEstado = tabla === "tblseminario" ? 6 : 6;
+    var estadoColor = String(estadoId);
+    var estilosEstado = {
+        "4": { fondo: "#00FE1F", texto: "#4F8A10" },
+        "5": { fondo: "#F88503", texto: "#4F8A10" },
+        "6": { fondo: "#FE2300", texto: "#4F8A10" },
+        "0": { fondo: "#FEE700", texto: "#4F8A10" }
+    };
+    var estilo = estilosEstado[estadoColor] || estilosEstado["0"];
+
+    api.rows().every(function() {
+        var datosFila = this.data();
+        if (String(datosFila.id_forms) === String(datos.id_forms)) {
+            var nodoFila = this.node();
+            $(nodoFila).find("td").eq(indiceEstado)
+                .css({
+                    "background-color": estilo.fondo,
+                    "color": estilo.texto,
+                    "font-weight": "bold",
+                    "text-align": "center"
+                });
+        }
+    });
 }
 
 function abrirModalEditarRegistroSeminario(formId, tabla) {
