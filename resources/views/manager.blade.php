@@ -1,7 +1,7 @@
 @extends('layouts.app')
 
 @section('content')
-<script src="{{ asset('js/manager_pre.js?v=a12130') }}" defer></script>
+<script src="{{ asset('js/manager_pre.js?v=a12131') }}" defer></script>
 <script src="{{ asset('js/permisionUsuario.js?v=a12217') }}" defer></script>
 
 @if(@Auth::user()->hasRole('administrador'))

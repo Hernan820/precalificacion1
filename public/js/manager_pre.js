@@ -102,7 +102,67 @@ $(document).ready(function () {
 
     inicializarMascaraTelefonoEditar();
 
+    $("#guardar_registro_seminario").off("click").on("click", guardarRegistroEditableSeminario);
+
 });
+
+function guardarRegistroEditableSeminario() {
+    var seminarioId = $("#editar_seminario_id").val();
+    var formId = $("#editar_form_id").val();
+
+    if (!seminarioId || !formId) {
+        Swal.fire({
+            icon: "warning",
+            text: "No se pudo identificar el seminario o el registro.",
+        });
+        return;
+    }
+
+    var $boton = $("#guardar_registro_seminario");
+    $boton.prop("disabled", true).text("Guardando...");
+
+    axios.put(
+        principalUrl + "seminarios/" + seminarioId + "/registros/" + formId + "/editable",
+        {
+            nombre: $.trim($("#editar_nombre").val()),
+            telefono: $.trim($("#editar_telefono").val()) || null,
+            email: $.trim($("#editar_email").val()) || null,
+            notas: $.trim($("#editar_notas").val()) || null,
+        }
+    )
+    .then(function(respuesta) {
+        $("#modal_editar_registro_seminario").modal("hide");
+        Swal.fire({
+            icon: "success",
+            title: respuesta.data.message || "El registro se guardó correctamente.",
+            showConfirmButton: false,
+            timer: 1500,
+        });
+
+        if ($("#seminario_disponible").val()) {
+            $("#seminario_disponible").trigger("change");
+        } else if ($("#seminario_finalizado").val()) {
+            $("#seminario_finalizado").trigger("change");
+        }
+    })
+    .catch(function(error) {
+        var mensaje = error.response && error.response.data
+            ? (error.response.data.message || "No se pudo guardar el registro.")
+            : "No se pudo guardar el registro.";
+
+        if (error.response && error.response.data && error.response.data.errors) {
+            mensaje = Object.values(error.response.data.errors).flat().join("<br>");
+        }
+
+        Swal.fire({
+            icon: "error",
+            html: mensaje,
+        });
+    })
+    .finally(function() {
+        $boton.prop("disabled", false).text("Guardar");
+    });
+}
 
 function formatearTelefonoEditar(valor) {
     var digitos = String(valor || "").replace(/\D/g, "");

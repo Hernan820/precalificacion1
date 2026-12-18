@@ -223,6 +223,69 @@ class SeminarioController extends Controller
         ]);
     }
 
+    public function guardarRegistroEditable(Request $request, Seminario $seminario, $formId)
+    {
+        abort_unless(Auth::user() && Auth::user()->hasRole('administrador'), 403);
+        $this->asegurarSeminarioConsultable($seminario);
+
+        $datos = $request->validate([
+            'nombre' => ['required', 'string', 'max:255'],
+            'telefono' => ['nullable', 'string', 'max:30'],
+            'email' => ['nullable', 'email', 'max:255'],
+            'notas' => ['nullable', 'string', 'max:2000'],
+        ]);
+
+        $registroWpforms = DB::table('wp_wpforms_db')
+            ->where('form_id', $formId)
+            ->first(['form_id', 'form_post_id', 'form_value']);
+
+        abort_unless($registroWpforms, 404);
+
+        $valorFormulario = (string) $registroWpforms->form_value;
+        $pertenecePorFecha = Str::contains($valorFormulario, $seminario->fecha->format('Y-m-d'));
+        $pertenecePorFormularioYSlug = $seminario->formulario_id
+            && (int) $registroWpforms->form_post_id === (int) $seminario->formulario_id
+            && Str::contains($valorFormulario, $seminario->slug);
+
+        abort_unless($pertenecePorFecha || $pertenecePorFormularioYSlug, 404);
+
+        $registroEditable = SeminarioRegistroEditable::query()
+            ->where('origen_tipo', 'wpforms')
+            ->where('origen_id', $formId)
+            ->first();
+
+        if ($registroEditable) {
+            abort_unless((int) $registroEditable->seminario_id === (int) $seminario->id, 404);
+
+            $registroEditable->update([
+                'nombre' => $datos['nombre'],
+                'telefono' => $datos['telefono'] ?? null,
+                'email' => $datos['email'] ?? null,
+                'notas' => $datos['notas'] ?? null,
+                'activo' => true,
+                'editado_por' => Auth::id(),
+            ]);
+        } else {
+            $registroEditable = SeminarioRegistroEditable::create([
+                'seminario_id' => $seminario->id,
+                'origen_tipo' => 'wpforms',
+                'origen_id' => $formId,
+                'nombre' => $datos['nombre'],
+                'telefono' => $datos['telefono'] ?? null,
+                'email' => $datos['email'] ?? null,
+                'notas' => $datos['notas'] ?? null,
+                'activo' => true,
+                'creado_por' => Auth::id(),
+                'editado_por' => Auth::id(),
+            ]);
+        }
+
+        return response()->json([
+            'message' => 'El registro se guardó correctamente.',
+            'registro' => $registroEditable,
+        ]);
+    }
+
     public function registrarManual(Request $request, Seminario $seminario)
     {
         abort_unless(
